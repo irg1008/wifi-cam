@@ -513,52 +513,67 @@ private struct FilterChips: View {
 
 /// All filters on one sheet, with the photos above. A menu would close after every choice.
 private struct FilterScreen: View {
-    @Environment(\.dismiss) private var dismiss
     @Environment(LibraryModel.self) private var library
     @Environment(EditLog.self) private var edits
     @Binding var filter: PhotoFilter
     /// The photos of one camera have no other.
     let hasCameras: Bool
+    /// The one that shows its wheels.
+    @State private var open: ExposureNumber?
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 20) {
-                    row("Type") {
-                        ForEach(PhotoFilter.Kind.allCases.filter { $0 != .all }, id: \.self) { kind in
-                            chip(kind.rawValue.translated, isOn: filter.kind == kind) { filter.kind = filter.kind == kind ? .all : kind }
+            ScrollViewReader { scroll in
+                Form {
+                    Section {
+                        Picker("Type", selection: $filter.kind) {
+                            ForEach(PhotoFilter.Kind.allCases, id: \.self) { Text($0 == .all ? "Any".translated : $0.rawValue.translated) }
+                        }
+                        .accessibilityIdentifier("Filter: Type")
+                        let directions = names(PhotoFilter.Direction.allCases, filter.directions) { $0.rawValue.translated }
+                        row("Shape", directions + names(PhotoFilter.Ratio.allCases, filter.ratios, \.name)) {
+                            Ticks(items: PhotoFilter.Direction.allCases, chosen: $filter.directions) { $0.rawValue.translated }
+                            Ticks(items: PhotoFilter.Ratio.allCases, chosen: $filter.ratios, name: \.name)
+                        }
+                        if hasCameras, library.cameras.count > 1 {
+                            let cameras = library.cameras.map(\.name)
+                            row("Camera", names(cameras, filter.cameras, \.translated)) { Ticks(items: cameras, chosen: $filter.cameras, name: \.translated) }
+                        }
+                        if !library.lenses.isEmpty {
+                            row("Lens", names(library.lenses, filter.lenses) { $0 }) { Ticks(items: library.lenses, chosen: $filter.lenses) { $0 } }
+                        }
+                        if !library.years.isEmpty {
+                            let times: [PhotoFilter.Time] = [.week, .month] + library.years.map(PhotoFilter.Time.year)
+                            row("Date", names(times, filter.times, \.name)) { Ticks(items: times, chosen: $filter.times, name: \.name) }
+                        }
+                        if !edits.looks.isEmpty {
+                            row("Look", names(edits.looks, filter.looks, \.translated)) { Ticks(items: edits.looks, chosen: $filter.looks, name: \.translated) }
                         }
                     }
-                    row("Shape") {
-                        chips(PhotoFilter.Direction.allCases, $filter.directions) { $0.rawValue.translated }
-                        Divider().frame(height: 20)
-                        chips(PhotoFilter.Ratio.allCases, $filter.ratios, name: \.name)
-                    }
-                    if hasCameras, library.cameras.count > 1 { row("Camera") { chips(library.cameras.map(\.name), $filter.cameras, name: \.translated) } }
-                    if !library.lenses.isEmpty { row("Lens") { chips(library.lenses, $filter.lenses) { $0 } } }
-                    ForEach(ExposureNumber.allCases, id: \.self) { number in
-                        // Only what there are photos of, so no stop is empty.
-                        let stops = Set(library.exposures.compactMap(number.value(of:))).sorted()
-                        if stops.count > 1 { RangeSlider(number: number, stops: stops, range: $filter.ranges[number]).padding(.horizontal, 20) }
-                    }
-                    if filter.hasFlash != nil || Set(library.exposures.compactMap(\.hasFlash)).count > 1 {
-                        row("Flash") {
-                            chip(String(localized: "With flash"), isOn: filter.hasFlash == true) { filter.hasFlash = filter.hasFlash == true ? nil : true }
-                            chip(String(localized: "No flash"), isOn: filter.hasFlash == false) { filter.hasFlash = filter.hasFlash == false ? nil : false }
+                    Section {
+                        ForEach(ExposureNumber.allCases, id: \.self) { number in
+                            // Only what there are photos of, so no number is empty.
+                            let stops = Set(library.exposures.compactMap(number.value(of:))).sorted()
+                            if stops.count > 1 { ExposureRows(number: number, stops: stops, range: $filter.ranges[number], open: $open) }
+                        }
+                        if filter.hasFlash != nil || Set(library.exposures.compactMap(\.hasFlash)).count > 1 {
+                            Picker("Flash", selection: $filter.hasFlash) {
+                                Text("Any").tag(Bool?.none)
+                                Text("With flash").tag(Bool?.some(true))
+                                Text("No flash").tag(Bool?.some(false))
+                            }
+                            .accessibilityIdentifier("Filter: Flash")
                         }
                     }
-                    if !library.years.isEmpty { row("Date") { chips([.week, .month] + library.years.map(PhotoFilter.Time.year), $filter.times, name: \.name) } }
-                    if !edits.looks.isEmpty { row("Look") { chips(edits.looks, $filter.looks, name: \.translated) } }
                 }
-                .padding(.vertical)
+                // The wheels may open below the edge.
+                .onChange(of: open) { if let open { withAnimation { scroll.scrollTo(open, anchor: .center) } } }
             }
-            .navigationTitle("Filters")
-            .navigationBarTitleDisplayMode(.inline)
+            .filterPage("Filters")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Reset") { withAnimation(.snappy) { filter = PhotoFilter() } }.disabled(!filter.isOn)
                 }
-                ToolbarItem(placement: .confirmationAction) { Button("Done", role: .close) { dismiss() } }
             }
         }
         .sensoryFeedback(.selection, trigger: filter)
@@ -569,33 +584,68 @@ private struct FilterScreen: View {
         .presentationBackground(.thickMaterial)
     }
 
-    private func row(_ title: LocalizedStringKey, @ViewBuilder chips: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.subheadline.weight(.medium)).padding(.horizontal, 20).accessibilityAddTraits(.isHeader)
-            ScrollView(.horizontal) { HStack(spacing: 8) { chips() }.padding(.horizontal, 20) }.scrollIndicators(.hidden)
-        }
+    private func names<Item: Hashable>(_ items: [Item], _ chosen: Set<Item>, _ name: (Item) -> String) -> [String] {
+        items.filter(chosen.contains).map(name)
     }
 
-    private func chips<Item: Hashable>(_ items: [Item], _ chosen: Binding<Set<Item>>, name: @escaping (Item) -> String) -> some View {
-        ForEach(items, id: \.self) { item in
-            chip(name(item), isOn: chosen.wrappedValue.contains(item)) {
-                if chosen.wrappedValue.remove(item) == nil { chosen.wrappedValue.insert(item) }
+    /// Opens a list to choose from.
+    private func row(_ title: String, _ chosen: [String], @ViewBuilder ticks: @escaping () -> some View) -> some View {
+        NavigationLink {
+            Form { ticks() }.filterPage(title)
+        } label: {
+            FilterLabel(title: title.translated, value: chosen.isEmpty ? nil : chosen.joined(separator: ", "))
+        }
+        .accessibilityIdentifier("Filter: \(title)")
+    }
+}
+
+/// As many as you like.
+private struct Ticks<Item: Hashable>: View {
+    let items: [Item]
+    @Binding var chosen: Set<Item>
+    let name: (Item) -> String
+
+    var body: some View {
+        Section {
+            ForEach(items, id: \.self) { item in
+                let isOn = chosen.contains(item)
+                Button { chosen.formSymmetricDifference([item]) } label: {
+                    HStack {
+                        Text(name(item))
+                        Spacer()
+                        if isOn { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint) }
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(name(item))
+                .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
     }
+}
 
-    private func chip(_ name: String, isOn: Bool, action: @escaping () -> Void) -> some View {
-        Button { withAnimation(.snappy) { action() } } label: {
-            Text(name).lineLimit(1)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(isOn ? AnyShapeStyle(.black) : AnyShapeStyle(.primary))
-                .padding(.horizontal, 14)
-                .frame(minHeight: 36)
-                .background(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary), in: .capsule)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
+private extension View {
+    /// One page of the filters. Each can close all of them.
+    func filterPage(_ title: String) -> some View { modifier(FilterPage(title: title)) }
+}
+
+private struct FilterPage: ViewModifier {
+    @Environment(\.closeFilters) private var close
+    let title: String
+
+    func body(content: Content) -> some View {
+        content
+            .scrollContentBackground(.hidden)
+            .navigationTitle(title.translated)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", role: .close, action: close) } }
     }
+}
+
+private extension EnvironmentValues {
+    /// On a page further in, dismiss would only go back.
+    @Entry var closeFilters: () -> Void = {}
 }
 
 /// A grid of photos from Apple Photos, with selecting and sorting into albums.
@@ -642,6 +692,8 @@ private struct AlbumPhotos<Header: View>: View {
     @AppStorage(PhotosPerRow.key) private var perRow = PhotosPerRow.usual
     @State private var touch = GridTouch()
     @State private var isScrolled = false
+    /// Whether closing the filters goes back to the start of the page.
+    @State private var startsAtTop = true
     /// Photos dropped on "New album", which needs a name first.
     @State private var unnamed: [String] = []
     @State private var isNamingAlbum = false
@@ -731,7 +783,16 @@ private struct AlbumPhotos<Header: View>: View {
             .leadingTitle(title, isOn: isLibrary && !isSelecting)
             // Room to move the photos up, where they show above the filters.
             .contentMargins(.bottom, isFiltering ? 700 : 0, for: .scrollContent)
-            .onChange(of: isFiltering) { withAnimation { scroll.scrollTo(isFiltering ? "photos" : "top", anchor: .top) } }
+            .onChange(of: isFiltering) {
+                // Further down there are only photos already, and it's where you were.
+                if isFiltering { startsAtTop = !isScrolled }
+                if startsAtTop { withAnimation { scroll.scrollTo(isFiltering ? "photos" : "top", anchor: .top) } }
+            }
+            .onChange(of: filter) {
+                guard isFiltering else { return }
+                startsAtTop = true
+                withAnimation { scroll.scrollTo("photos", anchor: .top) }
+            }
             .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 40 } action: { _, new in isScrolled = new }
             .pinchesPhotos(touch)
             .noticesDraggedPhotos()
@@ -824,7 +885,7 @@ private struct AlbumPhotos<Header: View>: View {
                     }
                 }
             }
-            .sheet(isPresented: $isFiltering) { FilterScreen(filter: $filter, hasCameras: camera == nil) }
+            .sheet(isPresented: $isFiltering) { FilterScreen(filter: $filter, hasCameras: camera == nil).environment(\.closeFilters) { isFiltering = false } }
             .sheet(isPresented: $isAdding) { AlbumPicker(count: selection.count, current: album.id, picked: add) }
             .sheet(isPresented: $isPosting, onDismiss: finishIfSaved) { PostScreen(photos: selected.map(\.localIdentifier)) }
             .sheet(isPresented: $isWriting, onDismiss: finishIfSaved) { if let photo = selection.first { NoteScreen(photo: photo) } }

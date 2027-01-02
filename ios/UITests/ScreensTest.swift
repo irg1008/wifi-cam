@@ -1243,7 +1243,19 @@ final class ScreensTest: XCTestCase {
         XCTAssert(app.navigationBars["Filters"].waitForExistence(timeout: 10))
     }
 
-    /// Scrolls the filters until it shows. This also starts on sliders, which must not move then.
+    /// Opens a line of the filters, and taps what is in it. With a list, it goes back after that.
+    private func filter(_ name: String, _ choices: String..., isMenu: Bool = false) {
+        bring(app.descendants(matching: .any)["Filter: \(name)"].firstMatch).tap()
+        for choice in choices {
+            XCTAssert(app.buttons[choice].firstMatch.waitForExistence(timeout: 10))
+            app.buttons[choice].firstMatch.tap()
+        }
+        guard !isMenu, !choices.isEmpty else { return }
+        app.navigationBars[name].buttons.firstMatch.tap()
+        XCTAssert(app.navigationBars["Filters"].waitForExistence(timeout: 10))
+    }
+
+    /// Scrolls the filters until it shows.
     private func bring(_ element: XCUIElement) -> XCUIElement {
         for _ in 0..<5 where !element.exists || !element.isHittable {
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
@@ -1359,12 +1371,12 @@ final class ScreensTest: XCTestCase {
         app.buttons["Filter and group"].tap()
         shot("103-filters")
         app.buttons["More filters"].tap()
-        bring(app.buttons["Golden"]).tap()
+        filter("Look", "Golden")
         app.buttons["Done"].tap()
         wait(for: [expectation(for: NSPredicate(format: "count == 2"), evaluatedWith: photos)], timeout: 20)
         shot("104-filter-by-look")
         openFilters()
-        app.buttons["Videos"].tap()
+        filter("Type", "Videos", isMenu: true)
         app.buttons["Done"].tap()
         XCTAssert(app.staticTexts["No photos"].waitForExistence(timeout: 15))
         app.buttons["Remove filter: Videos"].tap()
@@ -2122,7 +2134,6 @@ final class ScreensTest: XCTestCase {
 
         // The three differ in ISO, compensation and focal length, so some go and some stay.
         let all = photos.count
-        func knob(_ name: String) -> XCUIElement { app.descendants(matching: .any)[name].firstMatch }
         func count(_ format: String) {
             wait(for: [expectation(for: NSPredicate(format: "count \(format)"), evaluatedWith: photos)], timeout: 20)
         }
@@ -2136,32 +2147,34 @@ final class ScreensTest: XCTestCase {
         openFilters()
         shot("111-filters")
         for (name, end) in [("ISO", "ISO"), ("Exposure compensation", "EV"), ("Focal length", "mm")] {
-            bring(knob("\(name), highest")).press(forDuration: 0.1, thenDragTo: knob("\(name), lowest"))
+            // Two wheels, From and To. With both on the lowest, only its photos stay.
+            filter(name)
+            let wheels = app.pickerWheels
+            XCTAssert(wheels.element(boundBy: 1).waitForExistence(timeout: 10))
+            wheels.element(boundBy: 1).adjust(toPickerWheelValue: wheels.element(boundBy: 0).value as? String ?? "")
             count("> 0 AND count < \(all)")
             shot("112-filter-by-\(end)")
             closeFilters(removing: end)
             openFilters()
         }
-        // Only one was taken with flash. Scrolling there moved no slider.
-        bring(app.buttons["With flash"]).tap()
+        // Only one was taken with flash.
+        filter("Flash", "With flash", isMenu: true)
         count("== 1")
         shot("112-filter-by-flash")
         closeFilters(removing: "With flash")
         // Several at once. None is square.
         openFilters()
-        app.buttons["Wide"].tap()
-        app.buttons["3:2"].tap()
-        app.buttons["4:3"].tap()
-        app.buttons["Photos"].tap()
+        filter("Shape", "Wide", "3:2", "4:3")
+        filter("Type", "Photos", isMenu: true)
         shot("112-filter-by-shape")
         app.buttons["Reset"].tap()
         count("== \(all)")
-        app.buttons["1:1"].tap()
+        filter("Shape", "1:1")
         XCTAssert(app.staticTexts["No photos"].waitForExistence(timeout: 20))
         closeFilters(removing: "1:1")
         openFilters()
-        let years = app.buttons.matching(NSPredicate(format: "label MATCHES '20[0-9]{2}'"))
-        bring(years.firstMatch).tap()
+        filter("Date")
+        app.buttons.matching(NSPredicate(format: "label MATCHES '20[0-9]{2}'")).firstMatch.tap()
         shot("113-filter-by-date")
         closeFilters(removing: "20")
 

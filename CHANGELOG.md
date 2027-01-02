@@ -4,13 +4,13 @@ Versions follow [semantic versioning](https://semver.org): the last number is fo
 
 ## 1.2.0
 
-![Cameras and photos side by side on the open iPhone Duo, the histogram over a photo in the editor, and the filters of the Library with sliders](https://raw.githubusercontent.com/sunpier-app/sunpier/main/design/releases/1.2.0.png)
+![Cameras and photos side by side on the open iPhone Duo, the histogram over a photo in the editor, and the filters of the Library in a plain list](https://raw.githubusercontent.com/sunpier-app/sunpier/main/design/releases/1.2.0.png)
 
 ### Added
 
 - Import several LUTs at once. The same file twice stays one look. ([#54](https://github.com/sunpier-app/sunpier/issues/54))
 - Open a .cube file from Files, or share it to Sunpier, and it joins your looks. ([#55](https://github.com/sunpier-app/sunpier/issues/55))
-- Filter the Library with sliders for ISO, aperture, shutter speed, exposure compensation and focal length, and by flash, shape (tall or wide, and ratios such as 4:3) and date, and choose as many as you like. ([#56](https://github.com/sunpier-app/sunpier/issues/56))
+- Filter the Library by ISO, aperture, shutter speed, exposure compensation and focal length, from and to, and by flash, shape (tall or wide, and ratios such as 4:3) and date. Everything is in one plain list, and you choose as many as you like. ([#56](https://github.com/sunpier-app/sunpier/issues/56), [#68](https://github.com/sunpier-app/sunpier/issues/68))
 - A histogram over the photo while you edit. It moves with every change. Turn it on under ••• in the editor. A button beside the curve shows another one behind it. ([#58](https://github.com/sunpier-app/sunpier/issues/58))
 - On the open iPhone Duo, two things at once: your cameras and their photos, the grid and a photo, or a photo and its tools. ([#59](https://github.com/sunpier-app/sunpier/issues/59))
 

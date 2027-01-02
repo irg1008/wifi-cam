@@ -671,6 +671,16 @@
         }
       }
     },
+    "Any" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cualquiera"
+          }
+        }
+      }
+    },
     "Any color" : {
       "localizations" : {
         "es" : {
@@ -1997,6 +2007,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Libre"
+          }
+        }
+      }
+    },
+    "From" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desde"
           }
         }
       }
@@ -5011,6 +5031,16 @@
         }
       }
     },
+    "To" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hasta"
+          }
+        }
+      }
+    },
     "Today" : {
       "localizations" : {
         "es" : {
@@ -5857,26 +5887,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Restablecer"
-          }
-        }
-      }
-    },
-    "%@, lowest" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@, mínimo"
-          }
-        }
-      }
-    },
-    "%@, highest" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@, máximo"
           }
         }
       }
