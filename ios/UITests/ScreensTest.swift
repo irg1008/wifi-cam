@@ -9,6 +9,7 @@ final class ScreensTest: XCTestCase {
     override func setUp() async throws {
         continueAfterFailure = false
         app.launchEnvironment["SIMULATED_CAMERAS"] = "1"
+        app.launchEnvironment["CAMERA_HOST"] = ProcessInfo.processInfo.environment["CAMERA_HOST"]
         // Xcode 27 logs a line for every element it looks at, and the app waits while Xcode takes them.
         app.launchEnvironment["OS_ACTIVITY_DT_MODE"] = "NO"
         // As if these brands had been added.

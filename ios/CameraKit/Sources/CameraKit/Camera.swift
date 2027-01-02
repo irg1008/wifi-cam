@@ -97,14 +97,16 @@ public struct Endpoint: Sendable {
     /// The simulated cameras in ios/Tests/fake_cameras.py. There are three Nikons, one of which hangs up.
     /// The GX8 has its real address, since iOS allows plain HTTP to that one only.
     public static func simulated(_ brand: Brand, isV3: Bool = false, isFlaky: Bool = false) -> Endpoint {
+        // On a real iPhone, the fake cameras run on a computer next to it.
+        let computer = ProcessInfo.processInfo.environment["CAMERA_HOST"]
         switch brand {
         case .fujifilm:
             // A busy test computer can take a while to read the first packet.
-            var endpoint = Endpoint(host: "127.0.0.1", port: 55740, patience: 10)
+            var endpoint = Endpoint(host: computer ?? "127.0.0.1", port: 55740, patience: 10)
             endpoint.dataGap = .milliseconds(250)
             return endpoint
-        case .nikon: return Endpoint(host: "127.0.0.1", port: isFlaky ? 15742 : isV3 ? 15741 : 15740, patience: 10)
-        case .panasonic: return Endpoint(host: "192.168.54.1", port: 8054, listPort: 8054, patience: 10)
+        case .nikon: return Endpoint(host: computer ?? "127.0.0.1", port: isFlaky ? 15742 : isV3 ? 15741 : 15740, patience: 10)
+        case .panasonic: return Endpoint(host: computer ?? "192.168.54.1", port: 8054, listPort: 8054, patience: 10)
         }
     }
 }

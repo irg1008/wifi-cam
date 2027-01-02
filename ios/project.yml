@@ -73,6 +73,7 @@ targets:
         NSPhotoLibraryUsageDescription: Sunpier saves your camera's photos to Photos and sorts them into albums.
         # The GX8 only speaks plain HTTP, always from this address. iOS blocks it everywhere else.
         NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
           NSExceptionDomains:
             192.168.54.1:
               NSExceptionAllowsInsecureHTTPLoads: true

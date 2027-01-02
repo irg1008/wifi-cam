@@ -15,7 +15,7 @@ jobs:
           command -v xcodegen || brew install xcodegen
           xcodegen generate -q
           xcodebuild build-for-testing -quiet -project Sunpier.xcodeproj -scheme Sunpier -destination "generic/platform=iOS" \
-            -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
+            -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO ENABLE_DEBUG_DYLIB=NO
           cd build/Build/Products && ls -R . | grep -E "\.app|xctest|appex" | head -20
           for a in Debug-iphoneos/*.app; do plutil -extract CFBundleIdentifier raw "$a/Info.plist"; done
           zip -qry ../../../for-iphone.zip Debug-iphoneos/*.app *.xctestrun
