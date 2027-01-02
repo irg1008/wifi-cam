@@ -1,7 +1,7 @@
 """Run simulated versions of all three cameras, for the app's tests and screenshots.
 
 They reuse the strict fakes behind the laptop tests, with generated pictures as photos.
-Needs Pillow. Ports: X30 55740-55742, D5300 15740, 1 V3 15741, GX8 8054.
+Needs Pillow. Ports: X30 55740-55742, D5300 15740, 1 V3 15741, GX8 8054, and ten more for each CAMERA_LANE.
 Port 15742 is a D5300 that hangs up twice during downloads.
 """
 
@@ -174,7 +174,7 @@ class X30(test_x30_test.FakeCamera):
         ]
         # A slow computer can read two packets as one, although the app sent them apart.
         strict = "SLOW_COMPUTER" not in os.environ
-        super().__init__(files=files, ports=(55740, 55741, 55742), strict=strict)
+        super().__init__(files=files, ports=tuple(port + LANE for port in (55740, 55741, 55742)), strict=strict)
         self.properties[0xD226] = 0
 
     def answer(self, code, params, sent):
@@ -289,14 +289,16 @@ class GX8(test_gx8_test.FakeCamera):
 
 # The real one's. The computer needs it first: sudo ifconfig lo0 alias 192.168.54.1
 GX8_ADDRESS = "192.168.54.1"
+# Simulators that run side by side each need their own cameras.
+LANE = int(os.environ.get("CAMERA_LANE") or 0) * 10
 
 
 def main():
     X30()
-    Nikon(15740, 776, D5300)
-    Nikon(15741, 279, V3)
-    FlakyNikon(15742, 776, D5300)
-    server = ThreadingHTTPServer((GX8_ADDRESS, 8054), GX8)
+    Nikon(15740 + LANE, 776, D5300)
+    Nikon(15741 + LANE, 279, V3)
+    FlakyNikon(15742 + LANE, 776, D5300)
+    server = ThreadingHTTPServer((GX8_ADDRESS, 8054 + LANE), GX8)
     server.commands, server.function = [], "remote"
     server.pending = PENDING
     server.has_raw = server.list_raw = server.raw_only = True

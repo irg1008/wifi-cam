@@ -9,6 +9,7 @@ final class ScreensTest: XCTestCase {
     override func setUp() async throws {
         continueAfterFailure = false
         app.launchEnvironment["SIMULATED_CAMERAS"] = "1"
+        app.launchEnvironment["CAMERA_LANE"] = ProcessInfo.processInfo.environment["CAMERA_LANE"]
         // Xcode 27 logs a line for every element it looks at, and the app waits while Xcode takes them.
         app.launchEnvironment["OS_ACTIVITY_DT_MODE"] = "NO"
         // As if these brands had been added.
@@ -1261,7 +1262,11 @@ final class ScreensTest: XCTestCase {
         XCTAssert(app.buttons["Add iPhone photos"].waitForExistence(timeout: 20))
         addFromIPhone([0, 1, 2])
         XCTAssert(app.buttons["Edit"].waitForExistence(timeout: 30))
-        app.navigationBars.buttons.firstMatch.tap()
+        // The picker can still be closing, and then the tap gets lost.
+        for _ in 0..<3 where !app.buttons["Select"].exists {
+            app.navigationBars.buttons.firstMatch.tap()
+            _ = app.buttons["Select"].waitForExistence(timeout: 10)
+        }
         wait(for: [expectation(for: NSPredicate(format: "count == 3"), evaluatedWith: photos)], timeout: 20)
         app.buttons["Select"].tap()
         XCTAssertFalse(app.buttons["Edit"].isEnabled)
@@ -1313,6 +1318,8 @@ final class ScreensTest: XCTestCase {
         app.buttons["Effects"].tap()
         let haze = app.sliders["Haze"]
         XCTAssert(haze.waitForExistence(timeout: 10))
+        // While the tools change, it can still show where the last slider stood.
+        Thread.sleep(forTimeInterval: 2)
         let without = haze.normalizedSliderPosition
         // A busy simulator can let go of the slider early.
         for _ in 0..<3 where haze.normalizedSliderPosition <= without + 0.1 {

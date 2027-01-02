@@ -81,7 +81,7 @@ struct SunpierApp: App {
     static func session(for brand: Brand) -> any CameraSession {
         #if DEBUG
         if let kind = TestRun.cameras {
-            return brand.makeSession(.simulated(brand, isV3: kind == "v3", isFlaky: kind == "flaky"))
+            return brand.makeSession(.simulated(brand, isV3: kind == "v3", isFlaky: kind == "flaky", lane: TestRun.lane))
         }
         #endif
         return brand.makeSession()

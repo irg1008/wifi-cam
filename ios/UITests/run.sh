@@ -2,9 +2,16 @@
 # Runs screen tests on a small iPhone, where a layout breaks first. They share a simulator and one start of Xcode, which alone takes 2 minutes.
 # Each test starts the app as if it were new (see TestRun.swift). What fails runs once more on the same simulator, and then on one of its own.
 # Needs the app built for testing in ScreensTest.xctestproducts. Run it from the ios folder: UITests/run.sh testVideo ...
+# Several can run side by side on a strong Mac, each in its own copy of the ios folder and with its own CAMERA_LANE (0, 1, 2...).
+export CAMERA_LANE=${CAMERA_LANE:-0}
+# Xcode hands this one to the tests, without the first part of its name.
+export TEST_RUNNER_CAMERA_LANE=$CAMERA_LANE
+logs=/tmp/sunpier-$CAMERA_LANE
+mkdir -p "$logs"
 # The address of the pretend GX8.
-sudo ifconfig lo0 alias 192.168.54.1
-python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -q pillow
+ifconfig lo0 | grep -q 192.168.54.1 || sudo ifconfig lo0 alias 192.168.54.1
+[ -x "$logs/venv/bin/python" ] || python3 -m venv "$logs/venv"
+"$logs/venv/bin/pip" install -q pillow
 xcrun simctl list runtimes
 # macOS has no timeout command. Stops what takes longer than these seconds.
 limited() { perl -e 'alarm shift; exec @ARGV' "$@"; }
@@ -82,13 +89,13 @@ run() {
     photos=$(dirname "$(find ~/Library/Developer/CoreSimulator/Devices/"$device"/data/Media/DCIM -name '*.JPG' -print -quit)")
     ls "$photos"
   fi
-  : > /tmp/fakes.log
-  PHOTOS=$photos /tmp/venv/bin/python Tests/fake_cameras.py > /tmp/fakes.log 2>&1 &
+  : > "$logs/fakes.log"
+  PHOTOS=$photos "$logs/venv/bin/python" Tests/fake_cameras.py > "$logs/fakes.log" 2>&1 &
   fakes=$!
-  for _ in $(seq 60); do grep -q ready /tmp/fakes.log && break; sleep 1; done
+  for _ in $(seq 60); do grep -q ready "$logs/fakes.log" && break; sleep 1; done
   # Where the app is stuck, if it is: what each of its threads does, once a minute.
   mkdir -p "screenshots/$name"
-  (n=0; while sleep 60; do n=$((n + 1)); sample Sunpier 1 -file "screenshots/$name/threads-$n.txt" > /dev/null 2>&1; done) &
+  (n=0; while sleep 60; do n=$((n + 1)); sample "$(pgrep -f "Devices/$device/.*/Sunpier.app/Sunpier$" | head -1)" 1 -file "screenshots/$name/threads-$n.txt" > /dev/null 2>&1; done) &
   watcher=$!
   [ "$name" = testReadmeDuo ] && unfold "$device" & unfolder=$!
   echo "The simulator was ready after $((SECONDS - start)) s"
@@ -96,30 +103,30 @@ run() {
     rm -rf "$name.xcresult"
     # Xcode sometimes hangs for good. The longest test takes 10 minutes.
     local most=900; [ "$name" = testReadmeDuo ] && most=2100
-    (sleep $((most + 300 + 600 * ($# - 1))); echo "$name hung and was stopped"; pkill -f "resultBundlePath $name.xcresult") &
+    (sleep $((most + 300 + 600 * ($# - 1))); echo "$name hung and was stopped"; pkill -f "resultBundlePath $PWD/$name.xcresult") &
     limit=$!
     xcodebuild test-without-building -quiet -testProductsPath ScreensTest.xctestproducts \
-      -destination "id=$device" -resultBundlePath "$name.xcresult" \
+      -destination "id=$device" -resultBundlePath "$PWD/$name.xcresult" \
       -test-timeouts-enabled YES -maximum-test-execution-time-allowance $most -default-test-execution-time-allowance $most \
-      "${@/#/-only-testing:SunpierUITests/ScreensTest/}" > "/tmp/$name.log" 2>&1
+      "${@/#/-only-testing:SunpierUITests/ScreensTest/}" > "$logs/$name.log" 2>&1
     # Not through a pipe: what a stopped Xcode leaves behind would keep that open, and this waiting.
-    cat "/tmp/$name.log"
+    cat "$logs/$name.log"
     kill "$limit" 2> /dev/null
   }
   # Puts the tests that did not pass in $failed, and saves their pictures.
   judge() {
-    : > "/tmp/$name.json"
+    : > "$logs/$name.json"
     # Without it, a stopped Xcode left nothing to read. Trying anyway once took 27 minutes.
-    [ -f "$name.xcresult/Info.plist" ] && limited 300 xcrun xcresulttool get test-results tests --path "$name.xcresult" > "/tmp/$name.json"
+    [ -f "$name.xcresult/Info.plist" ] && limited 300 xcrun xcresulttool get test-results tests --path "$name.xcresult" > "$logs/$name.json"
     failed=()
     for test in "$@"; do
-      python3 UITests/passed.py "/tmp/$name.json" "$test" || failed+=("$test")
+      python3 UITests/passed.py "$logs/$name.json" "$test" || failed+=("$test")
       [ -f "$name.xcresult/Info.plist" ] && limited 300 xcrun xcresulttool export attachments --path "$name.xcresult" --output-path "screenshots/$test" --test-id "ScreensTest/$test()" > /dev/null
     done
   }
   walk "$@"
   # A busy simulator sometimes can't start any app at all. Only then a test gets a second chance here.
-  grep -q "Simulator device failed to launch" "/tmp/$name.log" && [ $# -eq 1 ] && echo "$name couldn't start, once more" && walk "$@"
+  grep -q "Simulator device failed to launch" "$logs/$name.log" && [ $# -eq 1 ] && echo "$name couldn't start, once more" && walk "$@"
   judge "$@"
   # A simulated finger sometimes gets lost, and a new simulator takes 5 minutes. When nothing passed, this one is broken.
   if [ $# -gt 1 ] && [ ${#failed[@]} -gt 0 ] && [ ${#failed[@]} -lt $# ]; then
@@ -143,7 +150,7 @@ run() {
   kill "$fakes" "$watcher" "$unfolder" 2> /dev/null; wait "$fakes" "$watcher" "$unfolder" 2> /dev/null
   pkill -f "appResize start"
   xcrun simctl delete "$device"
-  cat /tmp/fakes.log /tmp/unfold.log /tmp/duo-windows 2> /dev/null
+  cat "$logs/fakes.log" /tmp/unfold.log /tmp/duo-windows 2> /dev/null
   echo "::endgroup::"
   echo "$* took $((SECONDS - start)) s"
 }
